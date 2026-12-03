@@ -2,7 +2,7 @@
 Cấu hình cho hệ thống chatbot tin tức RAG.
 - Giai đoạn 1: thu thập dữ liệu (crawler) + tạo vector (embedding).
 - Giai đoạn 2: xử lý câu hỏi, tìm kiếm ngữ nghĩa (retrieval) và rerank.
-Phần sinh câu trả lời bằng LLM chưa có ở đây.
+- Giai đoạn 3: sinh câu trả lời bằng LLM, lịch sử hội thoại, crawl định kỳ.
 """
 
 import os
@@ -58,6 +58,40 @@ RERANKER_THRESHOLD = float(os.getenv("RERANKER_THRESHOLD", "0.1"))
 # Đổi EMBEDDING_MODEL thì phải đo lại ngưỡng này.
 GUARD_ENABLED = os.getenv("GUARD_ENABLED", "true").lower() == "true"
 GUARD_MIN_SIMILARITY = float(os.getenv("GUARD_MIN_SIMILARITY", "0.80"))
+
+# ---------------- LLM sinh câu trả lời ----------------
+# Gọi qua API tương thích OpenAI. Có GEMINI_API_KEY thì dùng Gemini (key miễn phí tại
+# https://aistudio.google.com/apikey), không có thì dùng OpenAI với OPENAI_API_KEY.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+if GEMINI_API_KEY:
+    LLM_API_KEY = GEMINI_API_KEY
+    LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.8-flash")
+    _default_backups = "gemini-flash-latest,gemini-flash-lite-latest"
+else:
+    LLM_API_KEY = OPENAI_API_KEY
+    LLM_BASE_URL = os.getenv("LLM_BASE_URL") or None
+    LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
+    _default_backups = ""
+# Model dự phòng, thử lần lượt khi model chính lỗi (quá tải 503, hết hạn mức, timeout...)
+LLM_BACKUP_MODELS = [
+    m.strip() for m in os.getenv("LLM_BACKUP_MODELS", _default_backups).split(",") if m.strip()
+]
+LLM_MODELS = [LLM_MODEL] + [m for m in LLM_BACKUP_MODELS if m != LLM_MODEL]
+LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "25"))
+LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "2048"))
+LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.3"))
+
+# ---------------- Lịch sử hội thoại ----------------
+SESSION_MAX_AGE_SECONDS = 3600   # phiên không dùng quá 1 giờ thì xoá
+SESSION_MAX_TURNS = 3            # chỉ đưa 3 lượt hỏi-đáp gần nhất vào prompt
+
+# ---------------- Crawl định kỳ ----------------
+# APScheduler chạy trong tiến trình server: chỉ hoạt động khi server đang bật.
+CRAWLER_ENABLED = os.getenv("CRAWLER_ENABLED", "true").lower() == "true"
+CRAWLER_INTERVAL_MINUTES = int(os.getenv("CRAWLER_INTERVAL_MINUTES", "60"))
+CRAWL_ON_STARTUP = os.getenv("CRAWL_ON_STARTUP", "false").lower() == "true"
 
 # ---------------- Nguồn RSS ----------------
 RSS_FEEDS = [
