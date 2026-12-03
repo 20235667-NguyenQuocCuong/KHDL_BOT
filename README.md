@@ -1,8 +1,17 @@
-# KHDL_BOT – Crawler + Embedding
+# KHDL_BOT – Chatbot hỏi đáp tin tức tiếng Việt (RAG)
 
-Phần đầu của hệ thống chatbot hỏi đáp tin tức tiếng Việt theo hướng RAG. Báo cáo giữa kỳ gồm hai khâu: **thu thập dữ liệu (crawler)** và **tạo vector (embedding)**. Phần tìm kiếm và sinh câu trả lời sẽ làm ở giai đoạn sau.
+Hệ thống chatbot hỏi đáp tin tức tiếng Việt theo hướng RAG (Retrieval-Augmented Generation), làm theo từng giai đoạn:
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Thu thập dữ liệu (crawler) + tạo vector (embedding) + lưu FAISS | Xong (báo cáo giữa kỳ) |
+| 2 | Xử lý câu hỏi + tìm kiếm ngữ nghĩa (retrieval) + rerank bằng cross-encoder | Xong |
+| 3 | Sinh câu trả lời bằng LLM, lịch sử hội thoại, API `/chat`, crawl định kỳ | Chưa làm |
+| 4 | Giao diện web, Docker | Chưa làm |
 
 ## 1. Pipeline
+
+### 1.1. Giai đoạn 1: Crawler + Embedding
 
 ```
 RSS feed (12 feed: VnExpress, Tuổi Trẻ, Thanh Niên × 4 chuyên mục)
@@ -24,6 +33,37 @@ FAISS IndexFlatIP (inner product trên vector đơn vị = cosine)
    └─► faiss_data/index.faiss + faiss_data/metadata.pkl
 ```
 
+### 1.2. Giai đoạn 2: Tìm kiếm ngữ nghĩa + Rerank
+
+```
+Câu hỏi người dùng
+   │  query_processing.py
+   ├─ Chuẩn hoá: bỏ khoảng trắng thừa, chữ thường, Unicode NFKC
+   ├─ Mở rộng truy vấn: thêm biến thể có dấu / không dấu của từ khoá ("tong hop" -> "tổng hợp")
+   └─ Nhận diện ý định: simple | multi_source (tổng hợp, so sánh, "top N"...)
+   ▼
+Embedding câu hỏi (cùng model e5, tiền tố "query: "), chuẩn hoá L2
+   ▼  retriever.py
+FAISS: lấy 30 (simple) / 50 (multi_source) chunk có cosine cao nhất
+   │   (có lọc theo báo / chuyên mục thì tính cosine trên tập chunk đã lọc)
+   ▼  search.py
+Guard: cosine cao nhất < 0.80  => coi như không có dữ liệu, dừng
+   ▼  reranker.py
+Cross-encoder chấm lại từng cặp (câu hỏi, chunk), chuẩn hoá min-max về [0, 1]
+   │   giữ 8 (simple) / 20 (multi_source) / N (câu hỏi "top N") chunk
+   ▼
+Danh sách chunk + danh sách bài nguồn (bỏ trùng URL)  ──►  đầu vào cho LLM ở giai đoạn 3
+```
+
+**Vì sao cần 2 bước (retrieve rồi rerank)?**
+
+- **Bi-encoder** (model embedding) mã hoá câu hỏi và chunk riêng rẽ, nên vector chunk tính sẵn một lần và tìm trên FAISS rất nhanh, nhưng độ chính xác hạn chế.
+- **Cross-encoder** đọc câu hỏi và chunk cùng lúc nên chấm điểm chính xác hơn, nhưng phải chạy model cho từng cặp. Vì vậy chỉ dùng để sắp xếp lại vài chục ứng viên.
+
+Điểm cosine giữa câu hỏi $q$ và chunk $d$ (đều đã chuẩn hoá nên $\|q\| = \|d\| = 1$):
+
+$$\cos(q, d) = \frac{q \cdot d}{\|q\|\,\|d\|} = q \cdot d$$
+
 ## 2. Cấu trúc thư mục
 
 | File | Nội dung |
@@ -34,6 +74,12 @@ FAISS IndexFlatIP (inner product trên vector đơn vị = cosine)
 | `faiss_embedder.py` | Chunking, embedding, lưu và nạp FAISS, bỏ bài đã có trong index, thống kê |
 | `crawl_and_embed.py` | Chạy toàn bộ pipeline từ dòng lệnh |
 | `inspect_index.py` | In thống kê index và vài chunk/vector mẫu |
+| `query_processing.py` | Chuẩn hoá, mở rộng câu hỏi, nhận diện ý định, tách "top N" |
+| `multi_source_keywords.txt` | Từ khoá nhận diện câu hỏi tổng hợp (mỗi dòng một từ) |
+| `retriever.py` | Embed câu hỏi, tìm top-k chunk trên FAISS, lọc theo báo / chuyên mục |
+| `reranker.py` | Cross-encoder chấm điểm lại các chunk ứng viên |
+| `search.py` | Ghép các bước thành pipeline tìm kiếm `search()` |
+| `search_cli.py` | Thử tìm kiếm từ dòng lệnh |
 | `server.py` | API FastAPI để kiểm thử bằng Postman |
 | `postman_collection.json` | Bộ request Postman dựng sẵn |
 
@@ -55,7 +101,7 @@ pip install -r requirements.txt
 ```
 
 - Không cần API key.
-- Lần chạy đầu sẽ tự tải model embedding (khoảng 1 GB) từ HuggingFace.
+- Lần chạy đầu sẽ tự tải model embedding (khoảng 1 GB) từ HuggingFace. Lần đầu dùng rerank sẽ tải thêm model cross-encoder (khoảng 90 MB).
 - Trên Windows, nếu terminal bị lỗi font tiếng Việt thì chạy `set PYTHONIOENCODING=utf-8` (cmd) hoặc `$env:PYTHONIOENCODING="utf-8"` (PowerShell).
 
 ## 4. Chạy bằng dòng lệnh
@@ -77,6 +123,23 @@ python inspect_index.py --n 5
 | `--reset` | Xoá `faiss_data/` trước khi chạy |
 | `--n N` (inspect) | Số chunk mẫu in ra |
 
+### Tìm kiếm (giai đoạn 2)
+
+```bash
+python search_cli.py "kinh tế Việt Nam"
+python search_cli.py "tổng hợp tin thể thao" --source "Tuoi Tre"
+python search_cli.py "trí tuệ nhân tạo" --no-rerank --k 5
+python search_cli.py "kinh tế Việt Nam" --k 5 --compare     # so sánh trước / sau rerank
+```
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `--source` | Lọc theo báo: `VnExpress`, `Tuoi Tre`, `Thanh Nien` (lặp lại được) |
+| `--category` | Lọc theo chuyên mục: `Cong nghe`, `Kinh te`, `The thao`, `The gioi` |
+| `--k N` | Số chunk kết quả (mặc định 8, hoặc 20 với câu hỏi tổng hợp) |
+| `--no-rerank` | Chỉ dùng FAISS |
+| `--compare` | In kết quả chỉ FAISS và FAISS + rerank cạnh nhau |
+
 ## 5. Kiểm thử bằng Postman
 
 ### 5.1. Khởi động server
@@ -92,7 +155,7 @@ Có thể kiểm tra nhanh trên trình duyệt:
 ### 5.2. Import collection
 
 1. Mở Postman, chọn **Import**, rồi chọn file `postman_collection.json`.
-2. Collection **BC_GK - Crawler & Embedding** sẽ xuất hiện, có sẵn biến `base_url = http://127.0.0.1:8000`. Đổi cổng thì sửa biến này ở tab *Variables* của collection.
+2. Collection **KHDL_BOT - Crawler, Embedding & Retrieval** sẽ xuất hiện, có sẵn biến `base_url = http://127.0.0.1:8000`. Đổi cổng thì sửa biến này ở tab *Variables* của collection.
 
 ### 5.3. Danh sách endpoint
 
@@ -108,6 +171,24 @@ Có thể kiểm tra nhanh trên trình duyệt:
 | 8 | GET | `/chunks` | `skip`, `limit`, `source`, `vector_preview` | Xem chunk đã lưu, kèm vector rút gọn và độ dài vector |
 | 9 | POST | `/chunk-preview` | body JSON | Thử chia chunk một đoạn văn bản |
 | 10 | DELETE | `/index` | | Xoá toàn bộ index |
+| 11 | POST | `/query/analyze` | body JSON | Chuẩn hoá, mở rộng câu hỏi, nhận diện ý định |
+| 12 | POST | `/retrieve` | body JSON | Chỉ tìm bằng FAISS (cosine) |
+| 13 | POST | `/search` | body JSON | Pipeline đầy đủ: phân tích, FAISS, guard, rerank |
+| 14 | POST | `/search/compare` | body JSON | Thứ hạng trước và sau rerank |
+
+Body của các endpoint 12-14:
+
+```jsonc
+{
+  "question": "kinh tế Việt Nam",
+  "sources": [],          // lọc theo báo, rỗng = tất cả
+  "categories": [],       // lọc theo chuyên mục
+  "top_k": null,          // null = theo ý định (8 hoặc 20)
+  "rerank": null,         // null = theo RERANKER_ENABLED
+  "guard": null,          // null = theo GUARD_ENABLED
+  "include_text": true    // có trả về nội dung chunk không
+}
+```
 
 ### 5.4. Kịch bản kiểm thử gợi ý
 
@@ -171,7 +252,38 @@ Văn bản 25 từ được chia thành 4 chunk (10, 10, 10 và 4 từ), hai chu
 
 **Bước 10. `POST /crawl-and-embed?limit=1&reset=true`**: chạy lại cả pipeline trong một request.
 
+### 5.5. Kịch bản kiểm thử giai đoạn 2
+
+Cần có index trước (ví dụ `POST /crawl-and-embed?limit=2`).
+
+**Bước 11. `POST /query/analyze`** với `{"question": "Tong hop tin THE THAO tuần qua"}`:
+```json
+{
+  "original": "Tong hop tin THE THAO tuần qua",
+  "normalized": "tong hop tin the thao tuần qua",
+  "expanded": "tong hop tin the thao tuần qua tuan qua tổng hợp",
+  "intent": "multi_source",
+  "top_n": null
+}
+```
+
+**Bước 12. `POST /retrieve`** với `{"question": "bóng đá", "top_k": 3}`: 3 chunk có `similarity` giảm dần.
+
+**Bước 13. `POST /search`** với `{"question": "kinh tế Việt Nam"}`: `intent = simple`, `retrieval_top_k = 30`, `final_top_k = 8`, `guarded = false`. Mỗi chunk có `similarity` (cosine) và `rerank_score`; danh sách `sources` không trùng URL.
+
+**Bước 13b. Lọc nguồn** với `{"question": "tổng hợp tin thể thao", "sources": ["Tuoi Tre"]}`: mọi chunk đều thuộc Tuổi Trẻ; câu hỏi có "tổng hợp" nên `intent = multi_source`, `final_top_k = 20`.
+
+**Bước 13c. Câu hỏi ngoài dữ liệu** với `{"question": "công thức nấu phở bò"}`: `top_similarity` khoảng 0.77, `guarded = true`, `found = false`, `chunks` rỗng.
+
+**Bước 13d. Top N** với `{"question": "top 3 tin thế giới"}`: `top_n = 3`, trả về đúng 3 chunk.
+
+**Bước 14. `POST /search/compare`** với `{"question": "kinh tế Việt Nam", "top_k": 5}`: `faiss_rerank[i].rank_before` cho biết chunk đó đứng thứ mấy theo cosine trước khi rerank.
+
+**Bước 15. Lỗi**: `question` rỗng trả `400`; gọi khi index trống trả `400`.
+
 ## 6. Kết quả chạy thử
+
+### Giai đoạn 1
 
 Chạy với `--limit 2` trên CPU:
 
@@ -185,6 +297,18 @@ Chạy với `--limit 2` trên CPU:
 | Số chiều vector | 768, đã chuẩn hoá (‖v‖ = 1) |
 | Theo nguồn | VnExpress 42, Tuổi Trẻ 32, Thanh Niên 24 chunk |
 
+### Giai đoạn 2
+
+Chạy trên CPU với index 49 chunk:
+
+| Chỉ số | Giá trị |
+|---|---|
+| Thời gian embed câu hỏi + tìm FAISS | dưới 0,1 giây (sau khi đã nạp model) |
+| Thời gian rerank 30 ứng viên | khoảng 0,5–4 giây (lần đầu lâu hơn vì nạp model) |
+| Cosine cao nhất, câu hỏi đúng chủ đề | 0,81–0,85 (8 câu thử) |
+| Cosine cao nhất, câu hỏi ngoài chủ đề | 0,77–0,79 (6 câu thử: nấu ăn, thời tiết, âm nhạc...) |
+| Ngưỡng guard chọn | 0,80 |
+
 ## 7. Cấu hình qua biến môi trường
 
 Có thể đặt các biến sau trong file `.env`:
@@ -197,5 +321,11 @@ Có thể đặt các biến sau trong file `.env`:
 | `EMBEDDING_BATCH_SIZE` | `32` | Batch size khi encode |
 | `MAX_ARTICLES_PER_FEED` | `0` | Giới hạn số bài mỗi feed, 0 là không giới hạn |
 | `LOG_LEVEL` | `INFO` | Mức log |
+| `QUERY_NORMALIZE_DIACRITICS` | `false` | Đổi "đ" thành "d" khi chuẩn hoá câu hỏi |
+| `RERANKER_ENABLED` | `true` | Bật / tắt rerank |
+| `RERANKER_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Model cross-encoder |
+| `RERANKER_THRESHOLD` | `0.1` | Bỏ chunk có điểm rerank (đã chuẩn hoá) thấp hơn |
+| `GUARD_ENABLED` | `true` | Bật / tắt chặn câu hỏi ngoài dữ liệu |
+| `GUARD_MIN_SIMILARITY` | `0.80` | Ngưỡng cosine tối thiểu của chunk tốt nhất |
 
 > Đổi `EMBEDDING_MODEL` thì số chiều vector cũng đổi. Khi đó cần xoá `faiss_data/` (hoặc dùng `--reset`) rồi crawl lại.

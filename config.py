@@ -1,7 +1,8 @@
 """
-Cấu hình cho phần Crawler + Embedding (báo cáo giữa kỳ).
-Chỉ giữ các thiết lập liên quan đến thu thập dữ liệu và tạo vector,
-không bao gồm phần tìm kiếm / LLM.
+Cấu hình cho hệ thống chatbot tin tức RAG.
+- Giai đoạn 1: thu thập dữ liệu (crawler) + tạo vector (embedding).
+- Giai đoạn 2: xử lý câu hỏi, tìm kiếm ngữ nghĩa (retrieval) và rerank.
+Phần sinh câu trả lời bằng LLM chưa có ở đây.
 """
 
 import os
@@ -31,6 +32,32 @@ EMBEDDING_BATCH_SIZE = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
 # ---------------- Chunking ----------------
 CHUNK_SIZE = 300         # số token xấp xỉ mỗi chunk
 CHUNK_OVERLAP = 50       # số token chồng lấn giữa 2 chunk liên tiếp
+
+# ---------------- Truy vấn (Retrieval) ----------------
+# Giai đoạn 2: lấy nhiều chunk ứng viên bằng FAISS, sau đó rerank để giữ lại ít chunk hơn.
+# "simple": câu hỏi thông thường; "multi_source": câu hỏi tổng hợp/so sánh nhiều nguồn.
+SIMPLE_RETRIEVAL_TOP_K = 30
+MULTI_RETRIEVAL_TOP_K = 50
+SIMPLE_FINAL_TOP_K = 8
+MULTI_FINAL_TOP_K = 20
+SIMPLE_THRESHOLD = 0.25   # ngưỡng cosine tối thiểu của chunk ứng viên
+MULTI_THRESHOLD = 0.20
+# Tuỳ chọn: bỏ dấu "đ" -> "d" khi chuẩn hoá câu hỏi
+QUERY_NORMALIZE_DIACRITICS = os.getenv("QUERY_NORMALIZE_DIACRITICS", "false").lower() == "true"
+KEYWORDS_FILE = BASE_DIR / "multi_source_keywords.txt"
+
+# ---------------- Rerank (cross-encoder) ----------------
+RERANKER_ENABLED = os.getenv("RERANKER_ENABLED", "true").lower() == "true"
+RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
+RERANKER_THRESHOLD = float(os.getenv("RERANKER_THRESHOLD", "0.1"))
+
+# ---------------- Chặn câu hỏi ngoài dữ liệu ----------------
+# Nếu cosine của chunk tốt nhất < ngưỡng thì coi như không có dữ liệu liên quan.
+# Đo trên index 49 chunk với multilingual-e5-base: câu hỏi đúng chủ đề 0.81-0.85,
+# câu hỏi ngoài chủ đề (nấu ăn, thời tiết, âm nhạc...) 0.77-0.79.
+# Đổi EMBEDDING_MODEL thì phải đo lại ngưỡng này.
+GUARD_ENABLED = os.getenv("GUARD_ENABLED", "true").lower() == "true"
+GUARD_MIN_SIMILARITY = float(os.getenv("GUARD_MIN_SIMILARITY", "0.80"))
 
 # ---------------- Nguồn RSS ----------------
 RSS_FEEDS = [

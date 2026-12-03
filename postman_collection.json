@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "BC_GK - Crawler & Embedding",
+    "name": "KHDL_BOT - Crawler, Embedding & Retrieval",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -221,6 +221,164 @@
           ]
         },
         "description": ""
+      }
+    },
+    {
+      "name": "11. Phân tích câu hỏi",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/query/analyze",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "query",
+            "analyze"
+          ]
+        },
+        "description": "Chuẩn hoá, mở rộng truy vấn, nhận diện intent (simple / multi_source) và top N.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Tong hop tin THE THAO tuần qua\"\n}"
+        }
+      }
+    },
+    {
+      "name": "12. Retrieve (chỉ FAISS)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/retrieve",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "retrieve"
+          ]
+        },
+        "description": "Embed câu hỏi rồi lấy top_k chunk theo cosine, chưa rerank.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"kinh tế Việt Nam\",\n  \"top_k\": 5,\n  \"sources\": [],\n  \"categories\": [],\n  \"include_text\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "13. Search (FAISS + rerank)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/search",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "search"
+          ]
+        },
+        "description": "Pipeline đầy đủ: phân tích câu hỏi -> FAISS -> guard -> cross-encoder rerank -> danh sách nguồn.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"kinh tế Việt Nam\",\n  \"sources\": [],\n  \"categories\": [],\n  \"top_k\": null,\n  \"rerank\": null,\n  \"guard\": null,\n  \"include_text\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "13b. Search có lọc nguồn",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/search",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "search"
+          ]
+        },
+        "description": "Chỉ tìm trong chunk của Tuổi Trẻ, chuyên mục Thể thao. Intent multi_source nên final_top_k = 20.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"tổng hợp tin thể thao\",\n  \"sources\": [\n    \"Tuoi Tre\"\n  ],\n  \"categories\": [\n    \"The thao\"\n  ],\n  \"include_text\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "13c. Search câu hỏi ngoài dữ liệu",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/search",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "search"
+          ]
+        },
+        "description": "Cosine cao nhất < GUARD_MIN_SIMILARITY nên guarded = true, found = false, chunks rỗng.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"công thức nấu phở bò\",\n  \"include_text\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "14. So sánh trước / sau rerank",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/search/compare",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "search",
+            "compare"
+          ]
+        },
+        "description": "faiss_only: top_k theo cosine; faiss_rerank: top_k sau cross-encoder, rank_before là thứ hạng theo cosine trong các ứng viên.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"kinh tế Việt Nam\",\n  \"top_k\": 5,\n  \"include_text\": false\n}"
+        }
       }
     }
   ],

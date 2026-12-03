@@ -1,5 +1,7 @@
 """
-API kiểm thử phần Crawler + Embedding (dùng với Postman).
+API kiểm thử hệ thống (dùng với Postman).
+- Giai đoạn 1: Crawler + Embedding (endpoint 1-10)
+- Giai đoạn 2: Xử lý câu hỏi + Tìm kiếm ngữ nghĩa + Rerank (endpoint 11-14)
 
 Chạy:
     uvicorn server:app --reload --port 8000
@@ -15,6 +17,10 @@ Các endpoint:
     GET    /chunks?skip=0&limit=5   xem chunk đã lưu (kèm vector rút gọn)
     POST   /chunk-preview           thử chia chunk một đoạn văn bản bất kỳ
     DELETE /index                   xoá toàn bộ index
+    POST   /query/analyze           chuẩn hoá, mở rộng câu hỏi, nhận diện ý định
+    POST   /retrieve                chỉ tìm bằng FAISS (cosine), chưa rerank
+    POST   /search                  pipeline đầy đủ: phân tích -> FAISS -> guard -> rerank
+    POST   /search/compare          so sánh thứ hạng trước và sau rerank
 """
 
 from __future__ import annotations
@@ -34,14 +40,17 @@ from pydantic import BaseModel
 import config
 import crawler
 import faiss_embedder as fe
+import query_processing as qp
 from models import Article
+from retriever import retrieve
+from search import search
 
 config.setup_logging()
 
 app = FastAPI(
-    title="BC_GK - Crawler & Embedding API",
-    description="API kiểm thử phần crawl tin tức và embedding vào FAISS",
-    version="1.0.0",
+    title="KHDL_BOT - Crawler, Embedding & Retrieval API",
+    description="API kiểm thử phần crawl tin tức, embedding vào FAISS và tìm kiếm ngữ nghĩa",
+    version="2.0.0",
 )
 
 # Bài đã crawl nhưng chưa embed
@@ -71,6 +80,52 @@ class ChunkPreviewRequest(BaseModel):
     text: str
     chunk_size: Optional[int] = None
     overlap: Optional[int] = None
+
+
+class QueryRequest(BaseModel):
+    question: str
+
+
+class SearchRequest(BaseModel):
+    question: str
+    sources: list[str] = []
+    categories: list[str] = []
+    top_k: Optional[int] = None
+    rerank: Optional[bool] = None        # None = theo RERANKER_ENABLED
+    guard: Optional[bool] = None         # None = theo GUARD_ENABLED
+    include_text: bool = True            # trả về nội dung chunk
+
+
+def _require_question(q: str) -> str:
+    if not q or not q.strip():
+        raise HTTPException(400, "Câu hỏi không được để trống.")
+    return q
+
+
+def _require_index() -> None:
+    fe.init_index()
+    if not fe._documents:
+        raise HTTPException(400, "Index đang trống. Gọi POST /crawl-and-embed trước.")
+
+
+def _chunk_view(c: dict, rank: int, include_text: bool = True) -> dict:
+    m = c["metadata"]
+    item = {
+        "rank": rank,
+        "id": c["id"],
+        "title": m.get("title"),
+        "url": m.get("url"),
+        "source": m.get("source"),
+        "category": m.get("category"),
+        "chunk_index": m.get("chunk_index"),
+        "similarity": c.get("similarity"),
+    }
+    if "rerank_score" in c:
+        item["rerank_score"] = c["rerank_score"]
+        item["rerank_score_raw"] = c["rerank_score_raw"]
+    if include_text:
+        item["text"] = c["document"]
+    return item
 
 
 @app.on_event("startup")
@@ -208,3 +263,69 @@ def delete_index():
     crawler._visited_urls.clear()
     _pending = []
     return {"status": "cleared"}
+
+
+# ======================= Giai đoạn 2: Retrieval =======================
+
+@app.post("/query/analyze")
+def query_analyze(req: QueryRequest):
+    return qp.analyze(_require_question(req.question))
+
+
+@app.post("/retrieve")
+def retrieve_only(req: SearchRequest):
+    """Chỉ dùng FAISS: embed câu hỏi rồi lấy top_k chunk có cosine cao nhất."""
+    _require_question(req.question)
+    _require_index()
+    k = req.top_k or config.SIMPLE_FINAL_TOP_K
+    t0 = time.time()
+    chunks = retrieve(req.question, top_k=k, sources=req.sources or None, categories=req.categories or None)
+    return {
+        "question": req.question,
+        "top_k": k,
+        "elapsed_seconds": round(time.time() - t0, 3),
+        "results": [_chunk_view(c, i + 1, req.include_text) for i, c in enumerate(chunks)],
+    }
+
+
+@app.post("/search")
+def search_endpoint(req: SearchRequest):
+    """Pipeline đầy đủ của giai đoạn 2."""
+    _require_question(req.question)
+    _require_index()
+    res = search(
+        req.question,
+        sources=req.sources or None,
+        categories=req.categories or None,
+        use_reranker=req.rerank,
+        top_k=req.top_k,
+        use_guard=req.guard,
+    )
+    res["chunks"] = [_chunk_view(c, i + 1, req.include_text) for i, c in enumerate(res["chunks"])]
+    return res
+
+
+@app.post("/search/compare")
+def search_compare(req: SearchRequest):
+    """Cùng một câu hỏi: thứ hạng chỉ theo cosine và thứ hạng sau khi rerank (không áp dụng guard)."""
+    _require_question(req.question)
+    _require_index()
+    kw = dict(sources=req.sources or None, categories=req.categories or None, use_guard=False)
+    rr = search(req.question, use_reranker=True, top_k=req.top_k, **kw)
+    final_k = rr["params"]["final_top_k"]
+    # Lấy toàn bộ ứng viên theo cosine để biết thứ hạng ban đầu của từng chunk
+    base = search(req.question, use_reranker=False, top_k=rr["params"]["retrieval_top_k"], **kw)
+    base_rank = {c["id"]: i + 1 for i, c in enumerate(base["chunks"])}
+    reranked = []
+    for i, c in enumerate(rr["chunks"]):
+        item = _chunk_view(c, i + 1, req.include_text)
+        item["rank_before"] = base_rank.get(c["id"])  # thứ hạng theo cosine trong các ứng viên
+        reranked.append(item)
+    return {
+        "query": rr["query"],
+        "num_candidates": rr["num_candidates"],
+        "top_similarity": rr["top_similarity"],
+        "faiss_only": [_chunk_view(c, i + 1, req.include_text) for i, c in enumerate(base["chunks"][:final_k])],
+        "faiss_rerank": reranked,
+        "rerank_seconds": rr["rerank_seconds"],
+    }
