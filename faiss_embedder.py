@@ -168,6 +168,11 @@ def _embed_texts(texts: list[str], is_query: bool = False) -> np.ndarray:
     return np.asarray(embeddings, dtype=np.float32)
 
 
+def embed_query(text: str) -> np.ndarray:
+    """Embed một câu truy vấn (tiền tố "query: "). Trả về vector đã chuẩn hoá, shape (1, dim)."""
+    return _normalize_embeddings(_embed_texts([text], is_query=True))
+
+
 def embed_articles(articles: list[Article]) -> int:
     """Embed and store articles in FAISS index."""
     global _documents, _metadatas, _index, _embeddings

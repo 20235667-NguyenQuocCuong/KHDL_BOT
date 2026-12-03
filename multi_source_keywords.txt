@@ -1,0 +1,43 @@
+tong hop
+tổng hợp
+tom tat
+tóm tắt
+so sanh
+so sánh
+nhieu bao
+nhiều báo
+tuan qua
+tuần qua
+thang qua
+tháng qua
+tong quan
+tổng quan
+diem tin
+điểm tin
+cac bao
+các báo
+cac nguon
+các nguồn
+phan tich
+phân tích
+# Thêm từ khóa mới dưới đây, mỗi từ một dòng:
+bao cao
+báo cáo
+toan canh
+toàn cảnh
+goc nhin
+góc nhìn
+da chieu
+đa chiều
+top
+top 10
+top 5
+top 3
+hang dau
+hàng đầu
+dung dau
+đứng đầu
+quan trong nhat
+quan trọng nhất
+dang chu y nhat
+đáng chú ý nhất
