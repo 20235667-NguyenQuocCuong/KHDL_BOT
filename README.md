@@ -6,7 +6,7 @@ Hệ thống chatbot hỏi đáp tin tức tiếng Việt theo hướng RAG (Ret
 |---|---|---|
 | 1 | Thu thập dữ liệu (crawler) + tạo vector (embedding) + lưu FAISS | Xong (báo cáo giữa kỳ) |
 | 2 | Xử lý câu hỏi + tìm kiếm ngữ nghĩa (retrieval) + rerank bằng cross-encoder | Xong |
-| 3 | Sinh câu trả lời bằng LLM, lịch sử hội thoại, API `/chat`, crawl định kỳ | Chưa làm |
+| 3 | Sinh câu trả lời bằng LLM, lịch sử hội thoại, API `/chat`, crawl định kỳ | Xong |
 | 4 | Giao diện web, Docker | Chưa làm |
 
 ## 1. Pipeline
@@ -64,6 +64,27 @@ Danh sách chunk + danh sách bài nguồn (bỏ trùng URL)  ──►  đầu 
 
 $$\cos(q, d) = \frac{q \cdot d}{\|q\|\,\|d\|} = q \cdot d$$
 
+### 1.3. Giai đoạn 3: Sinh câu trả lời + crawl định kỳ
+
+```
+Câu hỏi + session_id
+   ▼  search.py (giai đoạn 2)
+Các chunk liên quan nhất ── không có (guard chặn) ──► "Tôi không tìm thấy thông tin..." (không gọi LLM)
+   ▼  prompts.py
+Messages gửi LLM:
+   system : vai trò, quy tắc (chỉ dùng Context, dẫn nguồn [Nguồn: Báo](URL)), ví dụ mẫu
+            simple: trả lời ngắn | multi_source: tổng quan → từng nguồn → kết luận
+   lịch sử: 3 lượt hỏi-đáp gần nhất của session (hết hạn sau 1 giờ)
+   user   : Context (chunk kèm tên báo, tiêu đề, URL) + câu hỏi (+ yêu cầu "top N" nếu có)
+   ▼  llm.py
+Gemini qua API tương thích OpenAI: gemini-3.8-flash → lỗi/quá tải thì thử gemini-flash-latest
+   → gemini-flash-lite-latest
+   ▼
+Câu trả lời (trả một lần hoặc stream từng token) + danh sách bài nguồn + session_id
+```
+
+**Crawl định kỳ** (`scheduler.py`): APScheduler chạy một luồng nền ngay trong tiến trình server, cứ `CRAWLER_INTERVAL_MINUTES` (mặc định 60) phút thì crawl RSS, embed bài mới và thêm vào FAISS. Không cần dịch vụ ngoài nên không tốn phí, nhưng chỉ chạy khi server đang bật. Khi thêm vector, luồng crawl giữ khoá `faiss_embedder.lock`, để API không đọc index đúng lúc đang ghi.
+
 ## 2. Cấu trúc thư mục
 
 | File | Nội dung |
@@ -80,7 +101,13 @@ $$\cos(q, d) = \frac{q \cdot d}{\|q\|\,\|d\|} = q \cdot d$$
 | `reranker.py` | Cross-encoder chấm điểm lại các chunk ứng viên |
 | `search.py` | Ghép các bước thành pipeline tìm kiếm `search()` |
 | `search_cli.py` | Thử tìm kiếm từ dòng lệnh |
-| `server.py` | API FastAPI để kiểm thử bằng Postman |
+| `prompts.py` | System prompt, ví dụ mẫu, ghép Context và lịch sử thành messages |
+| `llm.py` | Gọi Gemini / OpenAI, tự chuyển model dự phòng, hỗ trợ stream |
+| `chatbot.py` | Pipeline hỏi đáp RAG, lưu lịch sử hội thoại theo session |
+| `scheduler.py` | Crawl định kỳ bằng APScheduler |
+| `chat_cli.py` | Chat với bot trong terminal |
+| `server.py` | API FastAPI (dùng cho Postman và giao diện web) |
+| `.env.example` | Mẫu file cấu hình (API key, chu kỳ crawl...) |
 | `postman_collection.json` | Bộ request Postman dựng sẵn |
 
 ## 3. Cài đặt
@@ -100,7 +127,12 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-- Không cần API key.
+- Phần crawl, embedding và tìm kiếm **không cần API key**.
+- Phần hỏi đáp cần key LLM. Key Gemini lấy miễn phí tại https://aistudio.google.com/apikey:
+  ```bash
+  cp .env.example .env      # Windows: copy .env.example .env
+  # mở .env, điền GEMINI_API_KEY=...
+  ```
 - Lần chạy đầu sẽ tự tải model embedding (khoảng 1 GB) từ HuggingFace. Lần đầu dùng rerank sẽ tải thêm model cross-encoder (khoảng 90 MB).
 - Trên Windows, nếu terminal bị lỗi font tiếng Việt thì chạy `set PYTHONIOENCODING=utf-8` (cmd) hoặc `$env:PYTHONIOENCODING="utf-8"` (PowerShell).
 
@@ -122,6 +154,14 @@ python inspect_index.py --n 5
 | `--limit N` | Mỗi feed chỉ lấy tối đa N bài |
 | `--reset` | Xoá `faiss_data/` trước khi chạy |
 | `--n N` (inspect) | Số chunk mẫu in ra |
+
+### Chat trong terminal (giai đoạn 3)
+
+```bash
+python chat_cli.py                          # hỏi liên tục, giữ lịch sử; /moi: hội thoại mới, /thoat: thoát
+python chat_cli.py "Có tin gì về mô hình AI làm phim?"
+python chat_cli.py --source VnExpress       # chỉ dùng tin VnExpress
+```
 
 ### Tìm kiếm (giai đoạn 2)
 
@@ -155,7 +195,7 @@ Có thể kiểm tra nhanh trên trình duyệt:
 ### 5.2. Import collection
 
 1. Mở Postman, chọn **Import**, rồi chọn file `postman_collection.json`.
-2. Collection **KHDL_BOT - Crawler, Embedding & Retrieval** sẽ xuất hiện, có sẵn biến `base_url = http://127.0.0.1:8000`. Đổi cổng thì sửa biến này ở tab *Variables* của collection.
+2. Collection **KHDL_BOT - Chatbot tin tức RAG** sẽ xuất hiện, có sẵn biến `base_url = http://127.0.0.1:8000`. Đổi cổng thì sửa biến này ở tab *Variables* của collection.
 
 ### 5.3. Danh sách endpoint
 
@@ -175,6 +215,11 @@ Có thể kiểm tra nhanh trên trình duyệt:
 | 12 | POST | `/retrieve` | body JSON | Chỉ tìm bằng FAISS (cosine) |
 | 13 | POST | `/search` | body JSON | Pipeline đầy đủ: phân tích, FAISS, guard, rerank |
 | 14 | POST | `/search/compare` | body JSON | Thứ hạng trước và sau rerank |
+| 15 | POST | `/chat` | body JSON | Hỏi đáp RAG, trả câu trả lời + nguồn + `session_id` |
+| 16 | POST | `/chat?stream=true` | body JSON | Như trên nhưng trả từng token (Server-Sent Events) |
+| 17 | DELETE | `/chat/session/{id}` | | Xoá lịch sử hội thoại |
+| 18 | GET | `/crawler/status` | | Trạng thái crawl định kỳ |
+| 18b | POST | `/crawler/run` | `limit` | Chạy ngay một lượt crawl + embed ở luồng nền |
 
 Body của các endpoint 12-14:
 
@@ -281,6 +326,39 @@ Cần có index trước (ví dụ `POST /crawl-and-embed?limit=2`).
 
 **Bước 15. Lỗi**: `question` rỗng trả `400`; gọi khi index trống trả `400`.
 
+### 5.6. Kịch bản kiểm thử giai đoạn 3
+
+Cần đặt `GEMINI_API_KEY` trong `.env` rồi khởi động lại server. Kiểm tra `GET /health` thấy `llm_configured = true`.
+
+**Bước 16. `POST /chat`** với body:
+```json
+{ "question": "Có tin gì về mô hình AI làm phim?", "filters": { "sources": [], "categories": [] } }
+```
+Kết quả:
+```json
+{
+  "answer": "... Mô hình tạo video **Seedance** (do ByteDance phát triển) đang gây sốt trong giới làm phim ngắn AI tại Trung Quốc [Nguồn: VnExpress](https://vnexpress.net/...) ...",
+  "sources": [{ "title": "Nữ kỹ sư đứng sau mô hình AI làm phim gây sốt ở Trung Quốc", "source": "VnExpress", "...": "..." }],
+  "intent": "simple",
+  "session_id": "dc0e953d-...",
+  "found": true,
+  "model": "gemini-flash-lite-latest"
+}
+```
+Postman tự lưu `session_id` vào biến collection.
+
+**Bước 17. Hỏi tiếp** `{"question": "Công ty nào phát triển nó?", "session_id": "{{session_id}}"}`: bot hiểu "nó" là mô hình ở câu trước và trả lời ByteDance.
+
+**Bước 18. Câu hỏi ngoài dữ liệu** `{"question": "Công thức nấu phở bò?"}`: `found = false`, `sources` rỗng, `model = null` (không gọi LLM).
+
+**Bước 19. `POST /chat?stream=true`** với `{"question": "top 3 tin thế giới đáng chú ý"}`: Postman nhận nhiều dòng `data: {"token": "..."}`, dòng cuối là `data: {"done": {...}}` chứa câu trả lời đầy đủ, `intent = multi_source`.
+
+**Bước 20. `DELETE /chat/session/{{session_id}}`**: trả `{"status": "cleared"}`, gọi lại lần nữa thì trả `404`.
+
+**Bước 21. `GET /crawler/status`**: `enabled = true`, `interval_minutes = 60`, `next_run_at` là thời điểm chạy kế tiếp.
+
+**Bước 22. `POST /crawler/run?limit=1`**: trả `{"status": "started"}`. Gọi lại ngay thì trả `409`. Khoảng 20 giây sau, `GET /crawler/status` cho thấy `runs = 1` và `last_new_articles`, `last_new_chunks` > 0 nếu có bài mới.
+
 ## 6. Kết quả chạy thử
 
 ### Giai đoạn 1
@@ -309,6 +387,17 @@ Chạy trên CPU với index 49 chunk:
 | Cosine cao nhất, câu hỏi ngoài chủ đề | 0,77–0,79 (6 câu thử: nấu ăn, thời tiết, âm nhạc...) |
 | Ngưỡng guard chọn | 0,80 |
 
+### Giai đoạn 3
+
+| Thử nghiệm | Kết quả |
+|---|---|
+| Câu hỏi đơn ("mô hình AI làm phim") | Trả lời đúng nội dung bài VnExpress, có dẫn link |
+| Hỏi tiếp ("Công ty nào phát triển nó?") | Hiểu đúng ngữ cảnh, trả lời ByteDance |
+| Câu hỏi "top 3 tin thế giới" (stream) | `intent = multi_source`, danh sách 3 mục có nguồn, 42 sự kiện SSE |
+| Câu hỏi ngoài dữ liệu | Không gọi LLM, trả "Tôi không tìm thấy thông tin..." |
+| Model chính quá tải (503) | Tự chuyển sang model dự phòng `gemini-flash-lite-latest` |
+| Crawl định kỳ, `limit=1` | 12 bài mới, 42 chunk mới, khoảng 20 giây; 10 lượt tìm kiếm song song trong lúc crawl đều thành công |
+
 ## 7. Cấu hình qua biến môi trường
 
 Có thể đặt các biến sau trong file `.env`:
@@ -327,5 +416,14 @@ Có thể đặt các biến sau trong file `.env`:
 | `RERANKER_THRESHOLD` | `0.1` | Bỏ chunk có điểm rerank (đã chuẩn hoá) thấp hơn |
 | `GUARD_ENABLED` | `true` | Bật / tắt chặn câu hỏi ngoài dữ liệu |
 | `GUARD_MIN_SIMILARITY` | `0.80` | Ngưỡng cosine tối thiểu của chunk tốt nhất |
+| `GEMINI_API_KEY` | | Key Gemini (ưu tiên dùng nếu có) |
+| `OPENAI_API_KEY` | | Key OpenAI (dùng khi không có key Gemini) |
+| `LLM_MODEL` | `gemini-3.8-flash` | Model chính (`gpt-4o-mini` nếu dùng OpenAI) |
+| `LLM_BACKUP_MODELS` | `gemini-flash-latest,gemini-flash-lite-latest` | Model dự phòng, cách nhau bởi dấu phẩy |
+| `LLM_TIMEOUT` | `25` | Thời gian chờ mỗi lần gọi LLM (giây) |
+| `LLM_TEMPERATURE` | `0.3` | Độ "sáng tạo" của câu trả lời |
+| `CRAWLER_ENABLED` | `true` | Bật / tắt crawl định kỳ |
+| `CRAWLER_INTERVAL_MINUTES` | `60` | Chu kỳ crawl (phút) |
+| `CRAWL_ON_STARTUP` | `false` | Crawl ngay khi bật server (mặc định đợi hết 1 chu kỳ) |
 
 > Đổi `EMBEDDING_MODEL` thì số chiều vector cũng đổi. Khi đó cần xoá `faiss_data/` (hoặc dùng `--reset`) rồi crawl lại.

@@ -15,3 +15,9 @@ numpy
 # API kiểm thử (Postman)
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
+
+# LLM (Gemini / OpenAI qua API tương thích OpenAI)
+openai==1.58.1
+
+# Crawl định kỳ
+apscheduler==3.10.4
