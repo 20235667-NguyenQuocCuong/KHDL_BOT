@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "KHDL_BOT - Crawler, Embedding & Retrieval",
+    "name": "KHDL_BOT - Chatbot tin tức RAG",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -380,12 +380,199 @@
           "raw": "{\n  \"question\": \"kinh tế Việt Nam\",\n  \"top_k\": 5,\n  \"include_text\": false\n}"
         }
       }
+    },
+    {
+      "name": "15. Chat",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/chat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "chat"
+          ]
+        },
+        "description": "Hỏi đáp RAG. session_id trả về được tự lưu vào biến collection để dùng cho 15b và 17.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Có tin gì về mô hình AI làm phim?\",\n  \"filters\": {\n    \"sources\": [],\n    \"categories\": []\n  },\n  \"session_id\": null\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sid = pm.response.json().session_id;",
+              "if (sid) pm.collectionVariables.set('session_id', sid);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15b. Chat hỏi tiếp (giữ lịch sử)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/chat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "chat"
+          ]
+        },
+        "description": "Dùng session_id đã lưu từ request 15. Bot hiểu 'nó' nhờ lịch sử hội thoại.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Công ty nào phát triển nó?\",\n  \"session_id\": \"{{session_id}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "15c. Chat câu hỏi ngoài dữ liệu",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/chat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "chat"
+          ]
+        },
+        "description": "found = false, không gọi LLM, sources rỗng.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Công thức nấu phở bò?\"\n}"
+        }
+      }
+    },
+    {
+      "name": "16. Chat streaming (SSE)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/chat?stream=true",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "chat"
+          ],
+          "query": [
+            {
+              "key": "stream",
+              "value": "true"
+            }
+          ]
+        },
+        "description": "Trả về từng dòng data: {\"token\": ...}, dòng cuối data: {\"done\": {...}} chứa câu trả lời đầy đủ và nguồn.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"top 3 tin thế giới đáng chú ý\"\n}"
+        }
+      }
+    },
+    {
+      "name": "17. Xoá lịch sử hội thoại",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/chat/session/{{session_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "chat",
+            "session",
+            "{{session_id}}"
+          ]
+        },
+        "description": "404 nếu session không tồn tại hoặc đã hết hạn (1 giờ)."
+      }
+    },
+    {
+      "name": "18. Trạng thái crawl định kỳ",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crawler/status",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "crawler",
+            "status"
+          ]
+        },
+        "description": "Chu kỳ, lần chạy kế tiếp, kết quả lần chạy gần nhất."
+      }
+    },
+    {
+      "name": "18b. Chạy crawl ngay",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crawler/run?limit=1",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "crawler",
+            "run"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "description": "Chạy một lượt crawl + embed ở luồng nền. Gọi lần 2 khi đang chạy sẽ trả 409."
+      }
     }
   ],
   "variable": [
     {
       "key": "base_url",
       "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "session_id",
+      "value": ""
     }
   ]
 }

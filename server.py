@@ -2,6 +2,7 @@
 API kiểm thử hệ thống (dùng với Postman).
 - Giai đoạn 1: Crawler + Embedding (endpoint 1-10)
 - Giai đoạn 2: Xử lý câu hỏi + Tìm kiếm ngữ nghĩa + Rerank (endpoint 11-14)
+- Giai đoạn 3: Hỏi đáp bằng LLM + lịch sử hội thoại + crawl định kỳ (endpoint 15-18)
 
 Chạy:
     uvicorn server:app --reload --port 8000
@@ -21,6 +22,10 @@ Các endpoint:
     POST   /retrieve                chỉ tìm bằng FAISS (cosine), chưa rerank
     POST   /search                  pipeline đầy đủ: phân tích -> FAISS -> guard -> rerank
     POST   /search/compare          so sánh thứ hạng trước và sau rerank
+    POST   /chat?stream=false       hỏi đáp RAG (stream=true: trả từng token dạng SSE)
+    DELETE /chat/session/{id}       xoá lịch sử hội thoại của một session
+    GET    /crawler/status          trạng thái crawl định kỳ
+    POST   /crawler/run?limit=2     chạy ngay một lượt crawl + embed ở luồng nền
 """
 
 from __future__ import annotations
@@ -35,22 +40,36 @@ os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 sys.path.insert(0, str(Path(__file__).parent))
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+import chatbot
 import config
 import crawler
 import faiss_embedder as fe
+import llm
 import query_processing as qp
-from models import Article
+import scheduler
+from models import Article, ChatRequest, ChatResponse
 from retriever import retrieve
 from search import search
 
 config.setup_logging()
 
 app = FastAPI(
-    title="KHDL_BOT - Crawler, Embedding & Retrieval API",
-    description="API kiểm thử phần crawl tin tức, embedding vào FAISS và tìm kiếm ngữ nghĩa",
-    version="2.0.0",
+    title="KHDL_BOT - Chatbot tin tức RAG",
+    description="Crawl tin tức, embedding vào FAISS, tìm kiếm ngữ nghĩa và hỏi đáp bằng LLM",
+    version="3.0.0",
+)
+
+# Cho phép giao diện web (Vite dev server) gọi API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Bài đã crawl nhưng chưa embed
@@ -131,11 +150,23 @@ def _chunk_view(c: dict, rank: int, include_text: bool = True) -> dict:
 @app.on_event("startup")
 def _startup() -> None:
     fe._load_state()
+    scheduler.start()
+
+
+@app.on_event("shutdown")
+def _shutdown() -> None:
+    scheduler.shutdown()
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "embedding_model": config.EMBEDDING_MODEL}
+    return {
+        "status": "ok",
+        "embedding_model": config.EMBEDDING_MODEL,
+        "llm_configured": llm.is_configured(),
+        "llm_models": config.LLM_MODELS,
+        "crawler_enabled": config.CRAWLER_ENABLED,
+    }
 
 
 @app.get("/feeds")
@@ -329,3 +360,39 @@ def search_compare(req: SearchRequest):
         "faiss_rerank": reranked,
         "rerank_seconds": rr["rerank_seconds"],
     }
+
+
+# ======================= Giai đoạn 3: Hỏi đáp + crawl định kỳ =======================
+
+@app.post("/chat", response_model=ChatResponse)
+def chat_endpoint(
+    req: ChatRequest,
+    stream: bool = Query(False, description="Trả từng token dạng Server-Sent Events"),
+):
+    _require_question(req.question)
+    if stream:
+        return StreamingResponse(
+            chatbot.chat_stream(req),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+    return chatbot.chat(req)
+
+
+@app.delete("/chat/session/{session_id}")
+def delete_session(session_id: str):
+    if not chatbot.clear_session(session_id):
+        raise HTTPException(404, "Không tìm thấy session (có thể đã hết hạn).")
+    return {"status": "cleared", "session_id": session_id}
+
+
+@app.get("/crawler/status")
+def crawler_status():
+    return scheduler.status()
+
+
+@app.post("/crawler/run")
+def crawler_run(limit: Optional[int] = Query(None, ge=1, description="Số bài tối đa mỗi feed")):
+    if not scheduler.run_in_background(limit):
+        raise HTTPException(409, "Đang có một lượt crawl chạy, hãy đợi xong.")
+    return {"status": "started", "limit": limit}
