@@ -7,7 +7,7 @@ Hệ thống chatbot hỏi đáp tin tức tiếng Việt theo hướng RAG (Ret
 | 1 | Thu thập dữ liệu (crawler) + tạo vector (embedding) + lưu FAISS | Xong (báo cáo giữa kỳ) |
 | 2 | Xử lý câu hỏi + tìm kiếm ngữ nghĩa (retrieval) + rerank bằng cross-encoder | Xong |
 | 3 | Sinh câu trả lời bằng LLM, lịch sử hội thoại, API `/chat`, crawl định kỳ | Xong |
-| 4 | Giao diện web, Docker | Chưa làm |
+| 4 | Giao diện web (React + Vite + Tailwind) | Xong (Docker: chưa làm) |
 
 ## 1. Pipeline
 
@@ -109,6 +109,7 @@ Câu trả lời (trả một lần hoặc stream từng token) + danh sách bà
 | `server.py` | API FastAPI (dùng cho Postman và giao diện web) |
 | `.env.example` | Mẫu file cấu hình (API key, chu kỳ crawl...) |
 | `postman_collection.json` | Bộ request Postman dựng sẵn |
+| `frontend/` | Giao diện web React gọi API `/chat`, `/stats` (xem mục 4.1) |
 
 ## 3. Cài đặt
 
@@ -154,6 +155,30 @@ python inspect_index.py --n 5
 | `--limit N` | Mỗi feed chỉ lấy tối đa N bài |
 | `--reset` | Xoá `faiss_data/` trước khi chạy |
 | `--n N` (inspect) | Số chunk mẫu in ra |
+
+### 4.1. Giao diện web (giai đoạn 4)
+
+Yêu cầu Node.js 18 trở lên. Chạy song song 2 terminal:
+
+```bash
+# Terminal 1 – backend (ở thư mục gốc repo)
+uvicorn server:app --reload --port 8000
+
+# Terminal 2 – frontend
+cd frontend
+npm install
+npm run dev
+```
+
+Mở http://localhost:5173. Vite đã proxy `/chat`, `/stats`, `/health` sang `http://localhost:8000` (xem `frontend/vite.config.js`), nên không phải cấu hình gì thêm. Backend chạy ở địa chỉ khác thì tạo `frontend/.env` với `VITE_API_BASE=http://<host>:<port>`.
+
+Chức năng chính:
+- Khung chat hỏi đáp; mỗi câu trả lời có thẻ bài nguồn (báo, ngày đăng, mức độ liên quan) và nhãn khi là câu hỏi tổng hợp nhiều nguồn.
+- Giữ ngữ cảnh hội thoại: frontend gửi lại `session_id` mà server trả về, nên có thể hỏi tiếp kiểu "còn bên Tuổi Trẻ thì sao?".
+- Sidebar lọc theo báo / chuyên mục, thống kê số bài, số chunk và phân bố dữ liệu (lấy từ `/stats`).
+- Nhiều đoạn chat, đổi tên, xoá, xuất JSON; lịch sử lưu trong `localStorage` của trình duyệt.
+
+Build bản chạy thật: `npm run build` sinh ra thư mục `frontend/dist/`.
 
 ### Chat trong terminal (giai đoạn 3)
 

@@ -1,0 +1,558 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Base & Reset ─────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Inter', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+/* ── Light Mode - Cool Professional Palette ─────────────────── */
+
+:root {
+  /* Backgrounds - Paper whites & navy */
+  --bg-primary: #f8fafc;           /* Paper white */
+  --bg-secondary: #ffffff;        /* Pure white */
+  --bg-tertiary: #f1f5f9;         /* Light gray-blue */
+  --bg-elevated: rgba(255, 255, 255, 0.85);
+  --bg-glass: rgba(248, 250, 252, 0.75);
+
+  /* Text - Deep blue-gray */
+  --text-primary: #0a1628;        /* Deep navy - almost black */
+  --text-secondary: #1e3a5f;      /* Midnight blue */
+  --text-muted: #64748b;          /* Slate gray */
+
+  /* Borders & UI */
+  --border-color: #e2e8f0;        /* Slate-200 */
+  --border-soft: rgba(226, 232, 240, 0.6);
+
+  /* Accent - Arctic blue */
+  --accent: #00a8e8;              /* Primary blue */
+  --accent-hover: #008dc4;        /* Darker blue */
+  --accent-soft: rgba(0, 168, 232, 0.1);
+  --accent-gradient: linear-gradient(135deg, #00a8e8 0%, #0077b6 100%);
+
+  /* Message bubbles */
+  --user-bubble: var(--accent-gradient);
+  --bot-bubble: rgba(255, 255, 255, 0.95);
+
+  /* Focus ring */
+  --ring: rgba(0, 168, 232, 0.25);
+  --ring-offset: 2px;
+
+  /* Status colors */
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --info: #06b6d4;
+
+  /* Shadows - subtle, professional */
+  --shadow-xs: 0 1px 2px rgba(10, 22, 40, 0.06);
+  --shadow-sm: 0 2px 6px rgba(10, 22, 40, 0.08);
+  --shadow-md: 0 4px 14px rgba(10, 22, 40, 0.10);
+  --shadow-lg: 0 8px 28px rgba(10, 22, 40, 0.12);
+  --shadow-accent: 0 4px 16px rgba(0, 168, 232, 0.2);
+
+  /* Border radius - sharp, editorial */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+}
+
+/* ── Dark Mode - Cool Navy Theme ───────────────────────────── */
+
+.dark {
+  /* Backgrounds - Deep navy */
+  --bg-primary: #0f172a;          /* Slate-900 */
+  --bg-secondary: #1e293b;        /* Slate-800 */
+  --bg-tertiary: #334155;         /* Slate-700 */
+  --bg-elevated: rgba(30, 41, 59, 0.90);
+  --bg-glass: rgba(15, 23, 42, 0.80);
+
+  /* Text - Light blue-gray */
+  --text-primary: #e2e8f0;        /* Slate-200 */
+  --text-secondary: #94a3b8;      /* Slate-400 */
+  --text-muted: #64748b;          /* Slate-500 */
+
+  /* Borders */
+  --border-color: #334155;        /* Slate-700 */
+  --border-soft: rgba(51, 65, 85, 0.5);
+
+  /* Accent - Cyan for dark mode */
+  --accent: #38bdf8;              /* Light blue */
+  --accent-hover: #0ea5e9;
+  --accent-soft: rgba(56, 189, 248, 0.15);
+  --accent-gradient: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+
+  /* Message bubbles */
+  --user-bubble: var(--accent-gradient);
+  --bot-bubble: rgba(30, 41, 59, 0.97);
+
+  /* Focus ring */
+  --ring: rgba(56, 189, 248, 0.25);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.6);
+  --shadow-accent: 0 4px 16px rgba(56, 189, 248, 0.2);
+}
+
+/* ── Background with Subtle Texture/Grain ───────────────────── */
+
+body {
+  background-image:
+    /* Subtle noise grain texture */
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.015'/%3E%3C/svg%3E"),
+    /* Large gradient blobs - very subtle */
+    radial-gradient(ellipse 1200px 700px at 5% 5%, rgba(0, 168, 232, 0.08), transparent 65%),
+    radial-gradient(ellipse 900px 600px at 95% 15%, rgba(0, 119, 182, 0.06), transparent 60%),
+    radial-gradient(ellipse 800px 550px at 50% 95%, rgba(100, 116, 139, 0.05), transparent 55%);
+  background-attachment: fixed;
+  background-color: var(--bg-primary);
+}
+
+.dark body {
+  background-image:
+    /* Noise grain - more visible on dark */
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.03'/%3E%3C/svg%3E"),
+    /* Deep blue gradient blobs */
+    radial-gradient(ellipse 1300px 800px at 5% 5%, rgba(0, 168, 232, 0.12), transparent 65%),
+    radial-gradient(ellipse 1000px 700px at 95% 20%, rgba(56, 189, 248, 0.10), transparent 60%),
+    radial-gradient(ellipse 900px 600px at 50% 98%, rgba(100, 116, 139, 0.08), transparent 55%);
+  background-attachment: fixed;
+  background-color: var(--bg-primary);
+}
+
+/* ── Selection & Focus ─────────────────────────────────────── */
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Custom focus ring - keyboard accessibility */
+*:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* ── Scrollbar Styling ─────────────────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--text-muted);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+  background-clip: padding-box;
+}
+
+/* ── Utility Classes ───────────────────────────────────────── */
+
+.transition-theme {
+  transition: background-color 0.25s ease, color 0.25s ease,
+              border-color 0.25s ease, box-shadow 0.25s ease,
+              fill 0.25s ease, stroke 0.25s ease;
+}
+
+/* ── Animations ─────────────────────────────────────────────── */
+
+/* Fade in with slight upward motion */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeInUp {
+  animation: fadeInUp 0.35s ease-out forwards;
+}
+
+/* Shimmer effect for loading skeletons */
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-tertiary) 25%,
+    var(--border-color) 50%,
+    var(--bg-tertiary) 75%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.8s infinite linear;
+}
+
+/* Slow pulse for badges/icons */
+@keyframes pulse-slow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+.animate-pulse-slow {
+  animation: pulse-slow 2.5s ease-in-out infinite;
+}
+
+/* Count-up number animation (handled by JS, but base style) */
+@keyframes countPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+/* Hover lift effect for cards */
+@keyframes liftOnHover {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2px); }
+}
+
+.lift-on-hover:hover {
+  transform: translateY(-2px);
+  transition: transform 0.2s ease-out;
+}
+
+/* ── Typography Utilities ───────────────────────────────────── */
+
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+}
+
+/* ── Message Prose Styling (Bot responses) ─────────────────── */
+
+.bot-prose {
+  line-height: 1.7;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  font-family: var(--font-family-body);
+}
+
+.bot-prose strong {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.bot-prose em {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.bot-prose ul,
+.bot-prose ol {
+  padding-left: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.bot-prose ul {
+  list-style-type: disc;
+}
+
+.bot-prose ol {
+  list-style-type: decimal;
+}
+
+.bot-prose li {
+  margin: 0.25rem 0;
+}
+
+.bot-prose code {
+  font-size: 0.85rem;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  color: var(--accent);
+  word-break: break-word;
+}
+
+.bot-prose h1,
+.bot-prose h2,
+.bot-prose h3 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.bot-prose h1 {
+  font-size: 1.2rem;
+}
+
+.bot-prose h2 {
+  font-size: 1.1rem;
+}
+
+.bot-prose h3 {
+  font-size: 1rem;
+}
+
+.bot-prose blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.9rem;
+  margin: 0.75rem 0;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.bot-prose p {
+  margin-bottom: 0.5rem;
+}
+
+.bot-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+  transition: color 0.2s ease;
+}
+
+.bot-prose a:hover {
+  color: var(--accent-hover);
+}
+
+/* ── Glass Morphism ────────────────────────────────────────── */
+
+.glass {
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  border: 1px solid var(--border-soft);
+}
+
+/* ── Loading Dots Animation ────────────────────────────────── */
+
+@keyframes dotPulse {
+  0%, 60%, 100% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.typing-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--accent);
+  animation: dotPulse 1.4s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+/* ── Scroll Margin for Anchors ─────────────────────────────── */
+
+html {
+  scroll-padding-top: 80px;
+}
+
+/* ── Prevent FOUC (Flash of Unstyled Content) ─────────────── */
+
+.js-loading * {
+  opacity: 0;
+}
+
+.js-loaded * {
+  opacity: 1;
+  transition: opacity 0.3s ease;
+}
+
+/* ── Utilities ─────────────────────────────────────────────── */
+
+.truncate-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.truncate-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── Source Card Similarity Bar ────────────────────────────── */
+
+.similarity-bar {
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  border-radius: 2px;
+  transition: width 0.5s ease-out;
+}
+
+/* ── Filter Chips ──────────────────────────────────────────── */
+
+.filter-chip {
+  transition: all 0.2s ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--accent);
+}
+
+.filter-chip.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ── Stats Card ────────────────────────────────────────────── */
+
+.stat-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Button Base Styles ────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  font-weight: 500;
+  border-radius: var(--radius-md);
+  transition: all 0.2s ease;
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+.btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.btn-primary {
+  background: var(--accent-gradient);
+  color: white;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+  transform: scale(1.02);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-secondary {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.btn-secondary:hover {
+  background: var(--bg-secondary);
+  border-color: var(--accent);
+}
+
+/* ── Toast Notifications ───────────────────────────────────── */
+
+.toast {
+  position: fixed;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-lg);
+  z-index: 1000;
+  animation: fadeInUp 0.3s ease-out;
+}
+
+.toast-error {
+  border-left: 4px solid var(--error);
+  color: var(--error);
+}
+
+.toast-success {
+  border-left: 4px solid var(--success);
+  color: var(--success);
+}
+
+.toast-info {
+  border-left: 4px solid var(--accent);
+  color: var(--accent);
+}
+
+/* ── Welcome Banner Suggested Questions ────────────────────── */
+
+.suggestion-card {
+  transition: all 0.2s ease;
+  border: 1px solid var(--border-color);
+}
+
+.suggestion-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
