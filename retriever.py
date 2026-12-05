@@ -41,37 +41,40 @@ def retrieve(
     Mỗi phần tử: {"id", "document", "metadata", "similarity"}.
     """
     fe.init_index()
-    total = len(fe._documents)
-    if fe._index is None or total == 0:
+    if fe._index is None or not fe._documents:
         logger.warning("FAISS index đang trống, chưa có gì để tìm")
         return []
 
     q = fe.embed_query(query)  # (1, dim), đã chuẩn hoá
 
-    if sources or categories:
-        candidates = _filter_indices(sources, categories)
-        if not candidates:
-            logger.info("Không có chunk nào khớp bộ lọc sources=%s categories=%s", sources, categories)
+    with fe.lock:  # tránh đọc đúng lúc luồng crawl định kỳ đang ghi
+        total = len(fe._documents)
+        if fe._index is None or total == 0:
             return []
-        vectors = np.vstack([fe._index.reconstruct(i) for i in candidates]).astype(np.float32)
-        sims = (vectors @ q.T).ravel()
-        order = np.argsort(-sims)[: min(top_k, len(candidates))]
-        ids = [candidates[j] for j in order]
-        scores = sims[order]
-    else:
-        scores, idx = fe._index.search(q, min(top_k, total))
-        ids, scores = idx[0].tolist(), scores[0]
+        if sources or categories:
+            candidates = _filter_indices(sources, categories)
+            if not candidates:
+                logger.info("Không có chunk nào khớp bộ lọc sources=%s categories=%s", sources, categories)
+                return []
+            vectors = np.vstack([fe._index.reconstruct(i) for i in candidates]).astype(np.float32)
+            sims = (vectors @ q.T).ravel()
+            order = np.argsort(-sims)[: min(top_k, len(candidates))]
+            ids = [candidates[j] for j in order]
+            scores = sims[order]
+        else:
+            scores, idx = fe._index.search(q, min(top_k, total))
+            ids, scores = idx[0].tolist(), scores[0]
 
-    results = []
-    for i, s in zip(ids, scores):
-        if i < 0 or float(s) < threshold:
-            continue
-        results.append({
-            "id": int(i),
-            "document": fe._documents[i],
-            "metadata": fe._metadatas[i],
-            "similarity": round(float(s), 4),
-        })
+        results = []
+        for i, s in zip(ids, scores):
+            if i < 0 or float(s) < threshold:
+                continue
+            results.append({
+                "id": int(i),
+                "document": fe._documents[i],
+                "metadata": fe._metadatas[i],
+                "similarity": round(float(s), 4),
+            })
 
     logger.info(
         "Retrieve: %d/%d chunk vượt ngưỡng %.2f | q=%.60s",
