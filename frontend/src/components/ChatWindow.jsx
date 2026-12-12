@@ -59,15 +59,10 @@ export default function ChatWindow({ chatId, filters, messages, onMessagesChange
         setIsLoading(true);
 
         try {
-            const lastSession = [...messagesRef.current].reverse().find((m) => m.sessionId)?.sessionId ?? null;
-            const data = await sendChatMessage(
-                question,
-                { sources: filters.sources, categories: filters.categories },
-                false,
-                undefined,
-                undefined,
-                lastSession,
-            );
+            const data = await sendChatMessage(question, {
+                sources: filters.sources,
+                categories: filters.categories,
+            });
 
             const botMsg = {
                 id: `bot-${Date.now()}`,
@@ -75,7 +70,6 @@ export default function ChatWindow({ chatId, filters, messages, onMessagesChange
                 text: data.answer,
                 sources: data.sources || [],
                 intent: data.intent || 'simple',
-                sessionId: data.session_id || null,
                 timestamp: _now(),
             };
             const nextAfterBot = [...messagesRef.current, botMsg];

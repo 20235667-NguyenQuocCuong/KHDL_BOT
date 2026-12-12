@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -87,7 +88,7 @@ def _fetch_article_content(url: str, source: str) -> Optional[str]:
 
     return text
 
-
+    # parse date publish
 def _parse_date(entry) -> Optional[datetime]:
     """Best-effort parse of feed entry dates."""
     for attr in ("published_parsed", "updated_parsed"):
@@ -113,9 +114,6 @@ def _crawl_feed(feed_info: dict) -> list[Article]:
         return articles
 
     for entry in feed.entries:
-        if config.MAX_ARTICLES_PER_FEED and len(articles) >= config.MAX_ARTICLES_PER_FEED:
-            break
-
         link = getattr(entry, "link", None)
         if not link or link in _visited_urls:
             continue

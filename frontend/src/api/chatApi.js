@@ -10,10 +10,9 @@ const API_BASE = import.meta.env.VITE_API_BASE || '';
  * @param {boolean} [stream=false] - Enable streaming mode
  * @param {function} [onToken] - Callback for each token when streaming
  * @param {function} [onDone] - Callback when streaming completes
- * @param {string|null} [sessionId] - session_id from the previous answer, keeps conversation history on the server
- * @returns {Promise<{ answer: string, sources: Array, intent: string, session_id: string }>} when not streaming
+ * @returns {Promise<{ answer: string, sources: Array, intent: string }>} when not streaming
  */
-export async function sendChatMessage(question, filters = {}, stream = false, onToken, onDone, sessionId = null) {
+export async function sendChatMessage(question, filters = {}, stream = false, onToken, onDone) {
     const url = `${API_BASE}/chat${stream ? '?stream=true' : ''}`;
     const response = await fetch(url, {
         method: 'POST',
@@ -24,7 +23,6 @@ export async function sendChatMessage(question, filters = {}, stream = false, on
                 sources: filters.sources || [],
                 categories: filters.categories || [],
             },
-            session_id: sessionId || null,
         }),
     });
 

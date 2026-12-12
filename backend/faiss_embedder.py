@@ -4,9 +4,8 @@ import hashlib
 import logging
 import os
 import pickle
-import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -23,10 +22,7 @@ _embeddings: Optional[np.ndarray] = None
 _documents: list[str] = []
 _metadatas: list[dict] = []
 _index: Optional[faiss.IndexFlatIP] = None
-
-# Khoá dùng chung: luồng crawl định kỳ ghi vào index trong khi API đang đọc (tìm kiếm).
-# Ghi (thêm vector, xoá index) và đọc (search, reconstruct) đều phải giữ khoá này.
-lock = threading.RLock()
+_data_file: Optional[Path] = None
 
 
 def _get_data_path() -> Path:
@@ -174,8 +170,8 @@ def _embed_texts(texts: list[str], is_query: bool = False) -> np.ndarray:
 
 
 def embed_query(text: str) -> np.ndarray:
-    """Embed một câu truy vấn (tiền tố "query: "). Trả về vector đã chuẩn hoá, shape (1, dim)."""
-    return _normalize_embeddings(_embed_texts([text], is_query=True))
+    """Embed a single search query. Returns array of shape (1, dim)."""
+    return _embed_texts([text], is_query=True)
 
 
 def embed_articles(articles: list[Article]) -> int:
@@ -200,7 +196,7 @@ def embed_articles(articles: list[Article]) -> int:
         logger.info("No new articles to embed")
         return 0
 
-    start = time.time()
+    start = __import__("time").time()
     total_chunks = 0
 
     all_chunks: list[str] = []
@@ -238,20 +234,20 @@ def embed_articles(articles: list[Article]) -> int:
         len(all_chunks), len(new_articles)
     )
 
-    # Get embeddings and normalize (chậm, làm ngoài khoá để API vẫn tìm kiếm được)
+    # Get embeddings and normalize
     embeddings_np = _embed_texts(all_chunks)
     embeddings_normalized = _normalize_embeddings(embeddings_np)
 
-    with lock:
-        # Add to FAISS index
-        _index.add(embeddings_normalized)
+    # Add to FAISS index
+    _index.add(embeddings_normalized)
 
-        # Update in-memory storage
-        _documents.extend(all_chunks)
-        _metadatas.extend(all_metadatas)
+    # Update in-memory storage
+    start_idx = len(_documents)
+    _documents.extend(all_chunks)
+    _metadatas.extend(all_metadatas)
 
-        # Save to disk
-        _save_state()
+    # Save to disk
+    _save_state()
 
     elapsed = time.time() - start
     logger.info(
@@ -318,18 +314,77 @@ def clear_index():
     """Clear the FAISS index and delete stored data."""
     global _embeddings, _documents, _metadatas, _index
 
-    with lock:
-        _documents = []
-        _metadatas = []
-        _embeddings = None
-        _index = None
+    _documents = []
+    _metadatas = []
+    _embeddings = None
+    _index = None
 
-        # Delete files
-        data_path = _get_data_path()
-        for file in ["index.faiss", "metadata.pkl"]:
-            file_path = data_path / file
-            if file_path.exists():
-                os.remove(str(file_path))
+    # Delete files
+    data_path = _get_data_path()
+    for file in ["index.faiss", "metadata.pkl"]:
+        file_path = data_path / file
+        if file_path.exists():
+            os.remove(str(file_path))
 
     logger.info("Cleared FAISS index and deleted stored data")
 
+
+def get_all_articles() -> list[Article]:
+    """Reconstruct all articles from the FAISS index metadata."""
+    global _documents, _metadatas
+    if not _metadatas or not _documents:
+        return []
+
+    # Group chunks by URL
+    articles_dict = {}
+    for idx, meta in enumerate(_metadatas):
+        url = meta.get("url")
+        if not url:
+            continue
+        if url not in articles_dict:
+            articles_dict[url] = {
+                "title": meta.get("title", ""),
+                "url": url,
+                "source": meta.get("source", ""),
+                "category": meta.get("category", ""),
+                "published_at": meta.get("published_at", ""),
+                "crawled_at": meta.get("crawled_at", ""),
+                "chunks": []
+            }
+        # Append chunk with its index
+        if idx < len(_documents):
+            articles_dict[url]["chunks"].append((meta.get("chunk_index", 0), _documents[idx]))
+
+    # Sort chunks by chunk_index for each article and concatenate
+    articles = []
+    for data in articles_dict.values():
+        sorted_chunks = sorted(data["chunks"], key=lambda x: x[0])
+        content = " ".join(chunk_text for _, chunk_text in sorted_chunks)
+        # Parse datetime strings
+        published_at = None
+        if data["published_at"]:
+            try:
+                published_at = datetime.fromisoformat(data["published_at"])
+            except Exception:
+                published_at = None
+        crawled_at = None
+        if data["crawled_at"]:
+            try:
+                crawled_at = datetime.fromisoformat(data["crawled_at"])
+            except Exception:
+                crawled_at = datetime.now(timezone.utc)
+        else:
+            crawled_at = datetime.now(timezone.utc)
+
+        article = Article(
+            title=data["title"],
+            content=content,
+            url=data["url"],
+            source=data["source"],
+            category=data["category"],
+            published_at=published_at,
+            crawled_at=crawled_at
+        )
+        articles.append(article)
+
+    return articles

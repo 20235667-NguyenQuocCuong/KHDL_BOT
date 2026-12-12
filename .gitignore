@@ -1,6 +1,51 @@
-__pycache__/
-*.pyc
-venv/
-.venv/
+# Environment variables
 .env
-faiss_data/
+.env.local
+.env.*  # any other .env variants
+
+# Backend
+backend/.env
+backend/.env.local
+backend/faiss_data/
+backend/chroma_data/
+backend/*.log
+backend/uvicorn*.log
+backend/__pycache__/
+backend/*.pyc
+backend/venv/
+backend/.pytest_cache/
+backend/.coverage
+backend/htmlcov/
+
+# Frontend
+frontend/.env
+frontend/.env.local
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.output/
+frontend/*.log
+frontend/.vite/
+frontend/.eslintcache
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+
+# General
+*.db
+*.sqlite3
+logs/
+*.log
